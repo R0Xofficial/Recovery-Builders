@@ -9,8 +9,9 @@ on:
         default: '12.1'
         type: choice
         options:
-        - 12.1
-        - 11.0
+        - '12.1'
+        - '14.1'
+        - '16.0'
       DEVICE_TREE:
         description: 'Custom Recovery Tree'
         required: true
@@ -18,7 +19,7 @@ on:
       DEVICE_TREE_BRANCH:
         description: 'Custom Recovery Tree Branch'
         required: true
-        default: 'fox_12.1'
+        default: 'fox_12.1-crypto'
       DEVICE_PATH:
         description: 'Specify your device path.'
         required: true
@@ -89,7 +90,6 @@ jobs:
         sudo bash setup/android_build_env.sh
       
     - name: Set-up Manifest
-      if: github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1'
       run: |
         mkdir -p ${GITHUB_WORKSPACE}/OrangeFox
         cd ${GITHUB_WORKSPACE}/OrangeFox
@@ -106,22 +106,23 @@ jobs:
         cd ${{ github.event.inputs.DEVICE_PATH }}
         echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
 
-    - name: Check Manifest Branch
-      uses: haya14busa/action-cond@v1
-      id: fox_branch
-      with:
-        cond: ${{ github.event.inputs.MANIFEST_BRANCH == '11.0' || github.event.inputs.MANIFEST_BRANCH == '12.1' }}
-        if_true: lunch twrp_${{ github.event.inputs.DEVICE_NAME }}-eng && make clean && mka adbd ${{ github.event.inputs.BUILD_TARGET }}image
-        if_false: lunch omni_${{ github.event.inputs.DEVICE_NAME }}-eng && make clean && mka ${{ github.event.inputs.BUILD_TARGET }}image
-      
     - name: Building OrangeFox
       run: |
         cd ${GITHUB_WORKSPACE}/OrangeFox/fox_${{ github.event.inputs.MANIFEST_BRANCH }}
+        DEVICE="${{ github.event.inputs.DEVICE_NAME }}"
+        TARGET="${{ github.event.inputs.BUILD_TARGET }}image"
+        export FOX_BUILD_DEVICE="$DEVICE"
         set +e
         source build/envsetup.sh
         export ALLOW_MISSING_DEPENDENCIES=true
         set -e
-        ${{ steps.fox_branch.outputs.value }}
+        case "${{ github.event.inputs.MANIFEST_BRANCH }}" in
+          12.1) lunch "twrp_$DEVICE-eng" ;;
+          14.1) lunch "twrp_$DEVICE-ap2a-eng" ;;
+          16.0) lunch "twrp_$DEVICE-bp2a-eng" ;;
+          *) echo "Unsupported branch"; exit 1 ;;
+        esac
+        make clean && mka adbd "$TARGET"
 
     - name: Set Build Date # Output will be use in Release
       run: |

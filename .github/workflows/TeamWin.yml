@@ -9,10 +9,11 @@ on:
         default: 'twrp-12.1'
         type: choice
         options:
-        - twrp-12.1
-        - twrp-11
-        - twrp-10.0
-        - twrp-9.0
+        - 'twrp-12.1'
+        - 'twrp-14.1'
+        - 'twrp-11'
+        - 'twrp-10.0'
+        - 'twrp-9.0'
       DEVICE_TREE:
         description: 'Custom Recovery Tree'
         required: true
@@ -20,7 +21,7 @@ on:
       DEVICE_TREE_BRANCH:
         description: 'Custom Recovery Tree Branch'
         required: true
-        default: 'twrp_12.1'
+        default: 'twrp_12.1-crypto'
       DEVICE_PATH:
         description: 'Specify your device path.'
         required: true
@@ -108,22 +109,22 @@ jobs:
         cd ${{ github.event.inputs.DEVICE_PATH }}
         echo "COMMIT_ID=$(git rev-parse HEAD)" >> $GITHUB_ENV
 
-    - name: Check Manifest Branch
-      uses: haya14busa/action-cond@v1
-      id: twrp_branch
-      with:
-        cond: ${{ github.event.inputs.MANIFEST_BRANCH == 'twrp-11' || github.event.inputs.MANIFEST_BRANCH == 'twrp-12.1' }}
-        if_true: lunch twrp_${{ github.event.inputs.DEVICE_NAME }}-eng && make clean && mka adbd ${{ github.event.inputs.BUILD_TARGET }}image
-        if_false: lunch omni_${{ github.event.inputs.DEVICE_NAME }}-eng && make clean && mka ${{ github.event.inputs.BUILD_TARGET }}image
-      
     - name: Building TWRP
       run: |
         cd ${GITHUB_WORKSPACE}/TWRP
+        DEVICE="${{ github.event.inputs.DEVICE_NAME }}"
+        TARGET="${{ github.event.inputs.BUILD_TARGET }}image"
         set +e
         source build/envsetup.sh
         export ALLOW_MISSING_DEPENDENCIES=true
         set -e
-        ${{ steps.twrp_branch.outputs.value }}
+        case "${{ github.event.inputs.MANIFEST_BRANCH }}" in
+          twrp-11|twrp-12.1) lunch "twrp_$DEVICE-eng" ;;
+          twrp-14.1) lunch "twrp_$DEVICE-ap2a-eng" ;;
+          twrp-9.0|twrp-10.0) lunch "omni_$DEVICE-eng"; make clean && mka "$TARGET"; exit ;;
+          *) echo "Unsupported branch"; exit 1 ;;
+        esac
+        make clean && mka adbd "$TARGET"
 
     - name: Set Build Date
       run: |
